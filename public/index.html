@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Warehouse Robot AI Simulation — MSc AI Dissertation</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <h1>Warehouse Robot Fleet Simulation</h1>
+      <p class="subtitle">MSc Artificial Intelligence · Darshan Ranchhodbhai Pavasiya · 2025-26</p>
+    </div>
+    <div class="header-right">
+      <span class="badge" id="mode-badge">DQN Auction</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT: Canvas -->
+    <section class="canvas-wrap">
+      <canvas id="grid"></canvas>
+      <div class="canvas-hud">
+        <span id="hud-tick">Tick: 0</span>
+        <span id="hud-done">Done: 0</span>
+        <span id="hud-queue">Queue: 0</span>
+        <span id="hud-mode">DQN Auction</span>
+      </div>
+    </section>
+
+    <!-- RIGHT: Panel -->
+    <aside class="panel">
+
+      <!-- Controls -->
+      <div class="card">
+        <h2>Controls</h2>
+        <div class="controls-row">
+          <button id="btnPlay" class="btn-primary" onclick="togglePlay()">⏸ Pause</button>
+          <button onclick="resetSim()">↺ Reset</button>
+        </div>
+        <div class="controls-row" style="margin-top:8px">
+          <label>Algorithm</label>
+          <select id="modeSelect" onchange="setMode(this.value)">
+            <option value="ML_AUCTION">DQN Auction (AI)</option>
+            <option value="AUCTION">Static Auction</option>
+            <option value="GREEDY">Greedy</option>
+          </select>
+        </div>
+        <div class="controls-row" style="margin-top:6px">
+          <label>Speed</label>
+          <input type="range" id="speedSlider" min="1" max="20" value="6" oninput="simSpeed=+this.value;document.getElementById('speedVal').textContent=this.value">
+          <span id="speedVal" class="mono">6</span>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><span class="dot" style="background:#60a5fa"></span>Light robot</div>
+          <div class="legend-item"><span class="dot" style="background:#facc15"></span>Heavy robot</div>
+          <div class="legend-item"><span class="dot" style="background:#4ade80"></span>Pickup</div>
+          <div class="legend-item"><span class="dot" style="background:#f87171"></span>Delivery</div>
+          <div class="legend-item"><span class="dot" style="background:#374151"></span>Failed robot</div>
+        </div>
+      </div>
+
+      <!-- Live KPIs -->
+      <div class="card">
+        <h2>Live KPIs</h2>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-label">Tasks Completed</div><div class="kpi-val" id="k-tasks">0</div></div>
+          <div class="kpi"><div class="kpi-label">Queue</div><div class="kpi-val" id="k-queue">0</div></div>
+          <div class="kpi"><div class="kpi-label">Energy Used</div><div class="kpi-val" id="k-energy">0</div></div>
+          <div class="kpi"><div class="kpi-label">Avg Battery</div><div class="kpi-val" id="k-bat">100%</div></div>
+          <div class="kpi"><div class="kpi-label">Robots Alive</div><div class="kpi-val" id="k-alive">4/4</div></div>
+          <div class="kpi"><div class="kpi-label">Tick</div><div class="kpi-val" id="k-tick">0</div></div>
+        </div>
+      </div>
+
+      <!-- Robot Status -->
+      <div class="card">
+        <h2>Robot Status</h2>
+        <div id="robot-status"></div>
+      </div>
+
+      <!-- DQN Panel -->
+      <div class="card" id="dqn-card">
+        <h2>DQN Neural Network <span class="badge-sm" id="dqn-phase">exploring</span></h2>
+        <canvas id="chart-qval" class="minichart"></canvas>
+        <div class="stat-row"><span>Epsilon (explore rate)</span><span class="mono" id="s-eps">100%</span></div>
+        <div class="stat-row"><span>Training steps</span><span class="mono" id="s-steps">0</span></div>
+        <div class="stat-row"><span>Replay buffer</span><span class="mono" id="s-buf">0</span></div>
+        <div class="stat-row"><span>Current strategy</span><span class="mono" id="s-strat">—</span></div>
+        <div class="weight-display">
+          <span>α=<b id="w-alpha">1.0</b></span>
+          <span>β=<b id="w-beta">30.0</b></span>
+          <span>γ=<b id="w-gamma">3.0</b></span>
+        </div>
+      </div>
+
+      <!-- Throughput Chart -->
+      <div class="card">
+        <h2>Throughput over time</h2>
+        <canvas id="chart-throughput" class="minichart"></canvas>
+      </div>
+
+      <!-- Battery Chart -->
+      <div class="card">
+        <h2>Fleet battery levels</h2>
+        <canvas id="chart-battery" class="minichart"></canvas>
+      </div>
+
+      <!-- Event Log -->
+      <div class="card">
+        <h2>Event log</h2>
+        <div id="log"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- TensorFlow.js -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <!-- Simulation logic -->
+  <script src="simulation.js"></script>
+</body>
+</html>

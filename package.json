@@ -1,0 +1,15 @@
+{
+  "name": "warehouse-robot-simulation",
+  "version": "1.0.0",
+  "description": "MSc AI Dissertation - Warehouse Robot Fleet Simulation with DQN",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "author": "Darshan Ranchhodbhai Pavasiya",
+  "license": "MIT"
+}

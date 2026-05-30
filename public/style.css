@@ -1,0 +1,356 @@
+/* ── Reset & Base ───────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface2: #1c2128;
+  --border: rgba(255,255,255,0.1);
+  --border2: rgba(255,255,255,0.05);
+  --text: #e6edf3;
+  --text2: #8b949e;
+  --accent: #58a6ff;
+  --green: #3fb950;
+  --yellow: #d29922;
+  --red: #f85149;
+  --canvas-bg: #0a0e1a;
+  --font: 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Consolas', 'Courier New', monospace;
+  --radius: 8px;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────────── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+header h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  font-size: 11px;
+  color: var(--text2);
+  margin-top: 2px;
+  font-family: var(--mono);
+}
+
+.badge {
+  background: var(--accent);
+  color: #000;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 20px;
+  letter-spacing: 0.03em;
+}
+
+/* ── Layout ─────────────────────────────────────────────────────────────────── */
+main {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 0;
+  flex: 1;
+  overflow: hidden;
+  height: calc(100vh - 57px);
+}
+
+/* ── Canvas ─────────────────────────────────────────────────────────────────── */
+.canvas-wrap {
+  position: relative;
+  background: var(--canvas-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border-right: 1px solid var(--border);
+}
+
+#grid {
+  display: block;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.canvas-hud {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  display: flex;
+  gap: 10px;
+  background: rgba(10,14,26,0.85);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text2);
+  pointer-events: none;
+}
+
+.canvas-hud span { color: var(--accent); }
+
+/* ── Panel ───────────────────────────────────────────────────────────────────── */
+.panel {
+  background: var(--surface);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.panel::-webkit-scrollbar { width: 4px; }
+.panel::-webkit-scrollbar-track { background: transparent; }
+.panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ── Cards ───────────────────────────────────────────────────────────────────── */
+.card {
+  border-bottom: 1px solid var(--border2);
+  padding: 12px 14px;
+}
+
+.card h2 {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 10px;
+}
+
+/* ── Controls ────────────────────────────────────────────────────────────────── */
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.controls-row label {
+  font-size: 11px;
+  color: var(--text2);
+  min-width: 54px;
+}
+
+button {
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  font-family: var(--font);
+}
+
+button:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); }
+
+.btn-primary {
+  background: var(--accent);
+  color: #000;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.btn-primary:hover { background: #79b8ff; border-color: transparent; }
+
+select {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+input[type=range] {
+  flex: 1;
+  accent-color: var(--accent);
+  height: 4px;
+}
+
+.mono { font-family: var(--mono); font-size: 11px; }
+
+/* ── Legend ──────────────────────────────────────────────────────────────────── */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text2);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ── KPI Grid ────────────────────────────────────────────────────────────────── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
+.kpi {
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  padding: 7px 8px;
+}
+
+.kpi-label { font-size: 9px; color: var(--text2); margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.06em; }
+.kpi-val { font-size: 16px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+
+/* ── Robot Status ────────────────────────────────────────────────────────────── */
+#robot-status { display: flex; flex-direction: column; gap: 5px; }
+
+.robot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  padding: 5px 8px;
+  background: var(--surface2);
+  border-radius: 6px;
+  border: 1px solid var(--border2);
+}
+
+.robot-row .r-id {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.robot-row .r-bat-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.robot-row .r-bat-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+.robot-row .r-info { color: var(--text2); font-size: 10px; min-width: 60px; }
+.robot-row .r-status { font-size: 9px; color: var(--text2); font-family: var(--mono); }
+
+/* ── DQN Panel ───────────────────────────────────────────────────────────────── */
+.badge-sm {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: #1c3a5c;
+  color: var(--accent);
+  vertical-align: middle;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.badge-sm.exploring { background: #3a1c1c; color: var(--red); }
+.badge-sm.learning  { background: #1c3a5c; color: var(--accent); }
+.badge-sm.converged { background: #1c3a1c; color: var(--green); }
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text2);
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border2);
+}
+
+.stat-row:last-of-type { border-bottom: none; }
+
+.weight-display {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  background: var(--canvas-bg);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text2);
+}
+
+.weight-display b { color: var(--accent); }
+
+/* ── Mini Charts ─────────────────────────────────────────────────────────────── */
+.minichart {
+  display: block;
+  width: 100%;
+  height: 55px;
+  margin-bottom: 8px;
+}
+
+/* ── Event Log ───────────────────────────────────────────────────────────────── */
+#log {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text2);
+  max-height: 100px;
+  overflow-y: auto;
+  line-height: 1.7;
+}
+
+#log::-webkit-scrollbar { width: 3px; }
+#log::-webkit-scrollbar-thumb { background: var(--border); }
+
+#log .log-done  { color: var(--green); }
+#log .log-fail  { color: var(--red); }
+#log .log-mode  { color: var(--accent); }
+#log .log-info  { color: var(--text2); }
+
+/* ── Responsive ──────────────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; height: auto; }
+  .canvas-wrap { height: 60vw; min-height: 300px; }
+  .panel { max-height: none; }
+}
