@@ -1,11 +1,11 @@
 /**
  * Warehouse Robot Fleet Simulation
- * MSc AI Dissertation — Darshan Ranchhodbhai Pavasiya
+ * MSc AI Dissertation
  *
  * Algorithms:
- *   GREEDY      — assign task to nearest idle robot (distance only)
- *   AUCTION     — static multi-attribute bid: α·dist + β·(1/battery) + γ·payload_penalty
- *   ML_AUCTION  — DQN (TensorFlow.js) dynamically tunes (α, β, γ) weights
+ * GREEDY      — assign task to nearest idle robot (distance only)
+ * AUCTION     — static multi-attribute bid: α·dist + β·(1/battery) + γ·payload_penalty
+ * ML_AUCTION  — DQN (TensorFlow.js) dynamically tunes (α, β, γ) weights
  *
  * Energy model (Ch.3 §3.6.1): E_i,j = d_i,j × (φ + λ·M_j)
  * Bid model    (Ch.3 §3.4.1): G_i,j = α·D_i,j + β·(1/B_i) + γ·P_i,j
@@ -31,6 +31,10 @@ let running = true;
 let simSpeed = 6;
 let rafId = null;
 
+const benchmarkSequence = ['GREEDY', 'AUCTION', 'ML_AUCTION'];
+let benchmarkIndex = 0;
+let isBenchmarking = false;
+
 // Chart histories
 let throughputHistory = [];
 let batteryHistory    = [];
@@ -45,6 +49,11 @@ let trainTimer = 0;
 // Log buffer
 let logBuf = [];
 
+// Data Export State
+let simulationResults = [];
+let runId = 1;
+let isRunComplete = false;
+
 // ── GRID GENERATION ──────────────────────────────────────────────────────────
 function makeGrid() {
   const g = new Uint8Array(G * G);
@@ -54,6 +63,17 @@ function makeGrid() {
     for (let c = Math.floor(G * 0.6); c < G - 2; c++) g[r * G + c] = 1;
   }
   return g;
+}
+
+function startBenchmark() {
+    log('🚀 Starting Full Benchmark Suite...', 'mode');
+    isBenchmarking = true;
+    benchmarkIndex = 0;
+    simulationResults = []; // Clear old data so the CSV is clean
+    runId = 1;
+    
+    // Automatically switch to the first algorithm and start
+    setMode(benchmarkSequence[benchmarkIndex]);
 }
 
 // ── A* PATHFINDING ────────────────────────────────────────────────────────────
@@ -160,7 +180,7 @@ class Robot {
 
       if (!this.path.length) {
         if (this.status === 'PICKUP') {
-          // Reached pickup — route to delivery (clear grid, no obstacles for delivery)
+          // Reached pickup — route to delivery
           const emptyGrid = new Uint8Array(G * G);
           this.path   = astar(emptyGrid, this.x, this.y, this.task.dx, this.task.dy);
           this.status = 'DELIVER';
@@ -178,7 +198,6 @@ class Robot {
 // ── DQN AGENT (TensorFlow.js) ─────────────────────────────────────────────────
 class DQNAgent {
   constructor() {
-    // Action space: distinct weight triplets (α, β, γ)
     this.actions = [
       { name: 'Balanced',        w: [1.0, 30.0,  3.0] },
       { name: 'Eco-Saver',       w: [0.5, 80.0,  8.0] },
@@ -197,10 +216,12 @@ class DQNAgent {
     this.lastQvals  = new Array(this.actions.length).fill(0);
     this.currentAction = 0;
 
-    this.net    = this._buildNet();
-    this.target = this._buildNet();
-    this._syncTarget();
-    this.optimizer = tf.train.adam(this.lr);
+    if(window.tf) {
+      this.net    = this._buildNet();
+      this.target = this._buildNet();
+      this._syncTarget();
+      this.optimizer = tf.train.adam(this.lr);
+    }
   }
 
   _buildNet() {
@@ -215,10 +236,6 @@ class DQNAgent {
     this.target.setWeights(this.net.getWeights());
   }
 
-  /**
-   * State vector (7 features):
-   * [avgBattery, minBattery, idleFraction, queueLen, doneRate, tick, aliveCount]
-   */
   getState() {
     const alive   = fleet.filter(r => r.battery > 0);
     const avgBat  = alive.length ? alive.reduce((s, r) => s + r.battery / r.bmax, 0) / alive.length : 0;
@@ -232,6 +249,7 @@ class DQNAgent {
   }
 
   choose(state) {
+    if (!window.tf) return 0;
     if (Math.random() < this.eps) {
       return Math.floor(Math.random() * this.actions.length);
     }
@@ -249,7 +267,7 @@ class DQNAgent {
   }
 
   async train() {
-    if (this.buffer.length < this.batchSz) return;
+    if (!window.tf || this.buffer.length < this.batchSz) return;
     const batch = [];
     for (let i = 0; i < this.batchSz; i++) {
       batch.push(this.buffer[Math.floor(Math.random() * this.buffer.length)]);
@@ -299,6 +317,35 @@ function runAuction(w) {
       taskStore.tasks = taskStore.tasks.filter(t => t.id !== task.id);
     }
   }
+}
+
+// ── CSV EXPORT ────────────────────────────────────────────────────────────────
+function exportCSV() {
+    if (simulationResults.length === 0) return;
+
+    // Updated headers to match Python requirements exactly
+    const headers = ['Algorithm', 'Robot_Name', 'Tick', 'Tasks_Completed', 'Energy_Consumed'];
+    const rows = simulationResults.map(r => [
+        r.Algorithm, 
+        r.Robot_Name, 
+        r.Tick, 
+        r.Tasks_Completed, 
+        r.Energy_Consumed
+    ].join(','));
+
+    const csvContent = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `simulation_comparison.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    log('Data Exported to CSV successfully.', 'info');
 }
 
 // ── SIMULATION STEP ───────────────────────────────────────────────────────────
@@ -360,6 +407,53 @@ async function simStep() {
   if (mode === 'ML_AUCTION' && trainTimer % 5 === 0) {
     await dqnAgent.train();
   }
+
+  // --- EARLY STOP & EXPORT CHECK ---
+  if (alive.length === 0 && !isRunComplete) {
+      isRunComplete = true;
+      running = false; 
+      
+      const btn = document.getElementById('btnPlay');
+      if(btn) btn.textContent = '▶ Play';
+
+      log(`[Run ${runId} - ${mode}] All robots depleted.`, 'fail');
+
+      // Record data for CSV matching Python variable names
+      fleet.forEach(r => {
+          simulationResults.push({
+              Algorithm: mode,
+              Robot_Name: `Robot_${r.id}_${r.type}`,
+              Tick: r.failTick || tick,
+              Tasks_Completed: r.done,
+              Energy_Consumed: r.energy.toFixed(2)
+          });
+      });
+
+      // If we are running the Automated Suite
+      if (isBenchmarking) {
+          benchmarkIndex++;
+          // Check if there are more algorithms in the queue
+          if (benchmarkIndex < benchmarkSequence.length) {
+              log(`Auto-starting next algorithm in 2 seconds...`, 'info');
+              
+              // Brief 2-second pause so you can see the final state before it clears
+              setTimeout(() => {
+                  setMode(benchmarkSequence[benchmarkIndex]);
+              }, 2000);
+              
+          } else {
+              // All algorithms have finished running
+              log(`✅ Benchmark Suite Complete! Exporting combined CSV.`, 'done');
+              exportCSV();
+              isBenchmarking = false; // Turn off benchmarking mode
+              runId++;
+          }
+      } else {
+          // Standard single-run behavior (If you just clicked Play normally)
+          exportCSV();
+          runId++;
+      }
+  }
 }
 
 // ── CANVAS RENDERING ──────────────────────────────────────────────────────────
@@ -367,11 +461,13 @@ const canvas = document.getElementById('grid');
 const ctx    = canvas.getContext('2d');
 
 function resizeCanvas() {
+  if(!canvas) return;
   const size = Math.min(canvas.parentElement.clientWidth - 32, canvas.parentElement.clientHeight - 32);
   canvas.width = canvas.height = Math.max(size, 300);
 }
 
 function drawSim() {
+  if(!ctx) return;
   resizeCanvas();
   const W  = canvas.width;
   const cw = W / G, ch = W / G;
@@ -400,7 +496,6 @@ function drawSim() {
 
   // Tasks — pickup (green) + delivery (red)
   for (const t of taskStore.tasks) {
-    // Pickup
     ctx.fillStyle   = 'rgba(74,222,128,0.25)';
     ctx.strokeStyle = '#4ade80';
     ctx.lineWidth   = 1.5;
@@ -408,7 +503,6 @@ function drawSim() {
     ctx.arc(t.px * cw + cw / 2, t.py * ch + ch / 2, cw * 0.33, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
 
-    // Delivery
     ctx.fillStyle   = 'rgba(248,113,113,0.2)';
     ctx.strokeStyle = '#f87171';
     ctx.lineWidth   = 1;
@@ -416,7 +510,6 @@ function drawSim() {
     ctx.arc(t.dx * cw + cw / 2, t.dy * ch + ch / 2, cw * 0.25, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
 
-    // Connector line
     ctx.strokeStyle = 'rgba(255,255,255,0.05)';
     ctx.lineWidth   = 0.5;
     ctx.setLineDash([2, 3]);
@@ -445,7 +538,6 @@ function drawSim() {
     const rad = cw * 0.38;
     const batFrac = Math.max(0, r.battery / r.bmax);
 
-    // Path preview (faint)
     if (r.path.length > 0 && r.status !== 'IDLE') {
       ctx.strokeStyle = r.type === 'Light' ? 'rgba(96,165,250,0.2)' : 'rgba(250,204,21,0.2)';
       ctx.lineWidth   = 1;
@@ -456,7 +548,6 @@ function drawSim() {
       ctx.setLineDash([]);
     }
 
-    // Battery arc
     if (r.battery > 0) {
       const arcColor = batFrac > 0.5 ? '#3fb950' : batFrac > 0.25 ? '#d29922' : '#f85149';
       ctx.strokeStyle = arcColor;
@@ -466,13 +557,11 @@ function drawSim() {
       ctx.stroke();
     }
 
-    // Body
     ctx.fillStyle = r.battery <= 0 ? '#374151' : r.color;
     ctx.beginPath();
     ctx.arc(cx, cy, rad, 0, Math.PI * 2);
     ctx.fill();
 
-    // Robot ID
     ctx.fillStyle    = '#0a0e1a';
     ctx.font         = `bold ${Math.floor(cw * 0.5)}px Consolas, monospace`;
     ctx.textAlign    = 'center';
@@ -480,7 +569,6 @@ function drawSim() {
     ctx.fillText(r.id, cx, cy);
   }
 
-  // Active task lines (robot → pickup)
   for (const r of fleet) {
     if (r.task && r.status === 'PICKUP') {
       ctx.strokeStyle = r.color.replace(')', ',0.4)').replace('#60a5fa', 'rgba(96,165,250,0.4)').replace('#facc15', 'rgba(250,204,21,0.4)');
@@ -512,7 +600,6 @@ function drawMini(id, data, color, fillColor) {
     i === 0 ? ctx2.moveTo(x, y) : ctx2.lineTo(x, y);
   });
   ctx2.stroke();
-  // Fill
   ctx2.fillStyle = fillColor;
   ctx2.lineTo(W, H); ctx2.lineTo(0, H); ctx2.closePath(); ctx2.fill();
 }
@@ -524,68 +611,93 @@ function updateUI() {
   const totalE  = fleet.reduce((s, r) => s + r.energy, 0);
 
   // HUD
-  document.getElementById('hud-tick').textContent  = `Tick: ${tick}`;
-  document.getElementById('hud-done').textContent  = `Done: ${taskStore.completed}`;
-  document.getElementById('hud-queue').textContent = `Queue: ${taskStore.tasks.length}`;
-  document.getElementById('hud-mode').textContent  = mode;
+  const elTick = document.getElementById('hud-tick');
+  if(elTick) elTick.textContent  = `Tick: ${tick}`;
+  
+  const elDone = document.getElementById('hud-done');
+  if(elDone) elDone.textContent  = `Done: ${taskStore.completed}`;
+  
+  const elQueue = document.getElementById('hud-queue');
+  if(elQueue) elQueue.textContent = `Queue: ${taskStore.tasks.length}`;
+  
+  const elMode = document.getElementById('hud-mode');
+  if(elMode) elMode.textContent  = mode;
 
   // KPIs
-  document.getElementById('k-tasks').textContent  = taskStore.completed;
-  document.getElementById('k-queue').textContent  = taskStore.tasks.length;
-  document.getElementById('k-energy').textContent = totalE.toFixed(0);
-  document.getElementById('k-bat').textContent    = (avgBat * 100).toFixed(0) + '%';
-  document.getElementById('k-alive').textContent  = alive.length + '/' + fleet.length;
-  document.getElementById('k-tick').textContent   = tick;
+  const kTasks = document.getElementById('k-tasks');
+  if(kTasks) kTasks.textContent  = taskStore.completed;
+
+  const kQueue = document.getElementById('k-queue');
+  if(kQueue) kQueue.textContent  = taskStore.tasks.length;
+
+  const kEnergy = document.getElementById('k-energy');
+  if(kEnergy) kEnergy.textContent = totalE.toFixed(0);
+
+  const kBat = document.getElementById('k-bat');
+  if(kBat) kBat.textContent    = (avgBat * 100).toFixed(0) + '%';
+
+  const kAlive = document.getElementById('k-alive');
+  if(kAlive) kAlive.textContent  = alive.length + '/' + fleet.length;
+
+  const kTick = document.getElementById('k-tick');
+  if(kTick) kTick.textContent   = tick;
 
   // Badge
   const modeNames = { ML_AUCTION: 'DQN Auction', AUCTION: 'Static Auction', GREEDY: 'Greedy' };
-  document.getElementById('mode-badge').textContent = modeNames[mode];
+  const badge = document.getElementById('mode-badge');
+  if(badge) badge.textContent = modeNames[mode];
 
   // Robot status panel
   const rsEl = document.getElementById('robot-status');
-  rsEl.innerHTML = fleet.map(r => {
-    const batPct  = Math.max(0, (r.battery / r.bmax) * 100);
-    const barCol  = batPct > 50 ? '#3fb950' : batPct > 25 ? '#d29922' : '#f85149';
-    const statusLabel = r.failTick ? 'FAILED' : r.status;
-    return `
-      <div class="robot-row">
-        <div class="r-id" style="background:${r.battery > 0 ? r.color : '#374151'};color:#0a0e1a">${r.id}</div>
-        <div style="flex:1">
-          <div style="display:flex;justify-content:space-between;font-size:10px;color:#8b949e;margin-bottom:3px">
-            <span>${r.type}</span>
-            <span class="mono">${batPct.toFixed(0)}%</span>
+  if(rsEl) {
+    rsEl.innerHTML = fleet.map(r => {
+      const batPct  = Math.max(0, (r.battery / r.bmax) * 100);
+      const barCol  = batPct > 50 ? '#3fb950' : batPct > 25 ? '#d29922' : '#f85149';
+      const statusLabel = r.failTick ? 'FAILED' : r.status;
+      return `
+        <div class="robot-row">
+          <div class="r-id" style="background:${r.battery > 0 ? r.color : '#374151'};color:#0a0e1a">${r.id}</div>
+          <div style="flex:1">
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:#8b949e;margin-bottom:3px">
+              <span>${r.type}</span>
+              <span class="mono">${batPct.toFixed(0)}%</span>
+            </div>
+            <div class="r-bat-bar">
+              <div class="r-bat-fill" style="width:${batPct}%;background:${barCol}"></div>
+            </div>
           </div>
-          <div class="r-bat-bar">
-            <div class="r-bat-fill" style="width:${batPct}%;background:${barCol}"></div>
-          </div>
-        </div>
-        <div style="font-size:9px;color:#8b949e;font-family:monospace;min-width:52px;text-align:right">${statusLabel}</div>
-        <div style="font-size:9px;color:#58a6ff;font-family:monospace;min-width:28px;text-align:right">${r.done}✓</div>
-      </div>`;
-  }).join('');
+          <div style="font-size:9px;color:#8b949e;font-family:monospace;min-width:52px;text-align:right">${statusLabel}</div>
+          <div style="font-size:9px;color:#58a6ff;font-family:monospace;min-width:28px;text-align:right">${r.done}✓</div>
+        </div>`;
+    }).join('');
+  }
 
   // DQN panel
   const dqnCard = document.getElementById('dqn-card');
-  dqnCard.style.opacity = mode === 'ML_AUCTION' ? '1' : '0.4';
+  if(dqnCard) {
+    dqnCard.style.opacity = mode === 'ML_AUCTION' ? '1' : '0.4';
 
-  if (mode === 'ML_AUCTION') {
-    const eps   = dqnAgent.eps;
-    const phase = eps > 0.6 ? 'exploring' : eps > 0.2 ? 'learning' : 'converged';
-    const phEl  = document.getElementById('dqn-phase');
-    phEl.textContent = phase;
-    phEl.className   = 'badge-sm ' + phase;
+    if (mode === 'ML_AUCTION' && window.tf) {
+      const eps   = dqnAgent.eps;
+      const phase = eps > 0.6 ? 'exploring' : eps > 0.2 ? 'learning' : 'converged';
+      const phEl  = document.getElementById('dqn-phase');
+      if(phEl) {
+        phEl.textContent = phase;
+        phEl.className   = 'badge-sm ' + phase;
+      }
 
-    document.getElementById('s-eps').textContent   = (eps * 100).toFixed(0) + '%';
-    document.getElementById('s-steps').textContent = dqnAgent.trainSteps;
-    document.getElementById('s-buf').textContent   = dqnAgent.buffer.length;
+      document.getElementById('s-eps').textContent   = (eps * 100).toFixed(0) + '%';
+      document.getElementById('s-steps').textContent = dqnAgent.trainSteps;
+      document.getElementById('s-buf').textContent   = dqnAgent.buffer.length;
 
-    const act = dqnAgent.actions[dqnAgent.currentAction];
-    document.getElementById('s-strat').textContent = act.name;
-    document.getElementById('w-alpha').textContent = act.w[0].toFixed(1);
-    document.getElementById('w-beta').textContent  = act.w[1].toFixed(1);
-    document.getElementById('w-gamma').textContent = act.w[2].toFixed(1);
+      const act = dqnAgent.actions[dqnAgent.currentAction];
+      document.getElementById('s-strat').textContent = act.name;
+      document.getElementById('w-alpha').textContent = act.w[0].toFixed(1);
+      document.getElementById('w-beta').textContent  = act.w[1].toFixed(1);
+      document.getElementById('w-gamma').textContent = act.w[2].toFixed(1);
 
-    drawMini('chart-qval', qvalHistory, '#60a5fa', 'rgba(96,165,250,0.1)');
+      drawMini('chart-qval', qvalHistory, '#60a5fa', 'rgba(96,165,250,0.1)');
+    }
   }
 
   // Charts
@@ -598,9 +710,11 @@ function log(msg, type = 'info') {
   logBuf.push({ tick, msg, type });
   if (logBuf.length > 40) logBuf.shift();
   const el = document.getElementById('log');
-  el.innerHTML = logBuf.slice(-10).reverse()
-    .map(l => `<div class="log-${l.type}">[${l.tick}] ${l.msg}</div>`)
-    .join('');
+  if(el) {
+    el.innerHTML = logBuf.slice(-10).reverse()
+      .map(l => `<div class="log-${l.type}">[${l.tick}] ${l.msg}</div>`)
+      .join('');
+  }
 }
 
 // ── MAIN LOOP ─────────────────────────────────────────────────────────────────
@@ -617,7 +731,7 @@ async function loop() {
 function initSim() {
   grid      = makeGrid();
   taskStore = new TaskStore();
-  dqnAgent  = new DQNAgent();
+  if(!dqnAgent) dqnAgent  = new DQNAgent();
   fleet     = [
     new Robot(1, 'Light', 1,     1    ),
     new Robot(2, 'Light', 1,     3    ),
@@ -628,6 +742,7 @@ function initSim() {
   dqnState  = null;
   prevDone  = 0;
   trainTimer = 0;
+  isRunComplete = false;
   throughputHistory = [];
   batteryHistory    = [];
   qvalHistory       = [];
@@ -638,16 +753,24 @@ function initSim() {
 
 // ── CONTROL FUNCTIONS (called from HTML) ─────────────────────────────────────
 function togglePlay() {
+  if(isRunComplete) {
+    // If the run finished and the user hits play again, auto-reset and go
+    resetSim();
+    return;
+  }
   running = !running;
   const btn = document.getElementById('btnPlay');
-  btn.textContent = running ? '⏸ Pause' : '▶ Play';
+  if(btn) btn.textContent = running ? '⏸ Pause' : '▶ Play';
 }
 
 function resetSim() {
-  cancelAnimationFrame(rafId);
+  if(rafId) cancelAnimationFrame(rafId);
   initSim();
   drawSim();
   updateUI();
+  running = true;
+  const btn = document.getElementById('btnPlay');
+  if(btn) btn.textContent = '⏸ Pause';
   rafId = requestAnimationFrame(loop);
 }
 
@@ -656,6 +779,7 @@ function setMode(m) {
   dqnState = null;
   prevDone = 0;
   log(`Algorithm → ${m}`, 'mode');
+  resetSim(); // automatically restart with new algorithm for accurate comparison
 }
 
 // ── BOOT ──────────────────────────────────────────────────────────────────────
